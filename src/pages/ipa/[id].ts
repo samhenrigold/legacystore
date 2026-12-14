@@ -25,12 +25,15 @@ export const GET: APIRoute = async (ctx) => {
     const { data: ipa, error } = await supabase
       .from('ipa_files')
       .select(
-        'id, filename, info_plist_path, binary_sha1, available, archive_item:archive_items!ipa_files_archive_item_id_fkey(ia_item_id)'
+        'id, filename, info_plist_path, binary_sha1, available, archive_item:archive_items!ipa_files_archive_item_id_fkey(ia_item_id), ' +
+          'app_version:app_versions!ipa_files_app_version_id_fkey(app:apps!app_versions_app_id_fkey(excluded))'
       )
       .eq('id', id)
       .maybeSingle();
     if (error) throw error;
     if (!ipa) return new Response('Not found', { status: 404 });
+    // Excluded app (incl. DMCA takedowns): same rule as the manifest route.
+    if ((ipa as any).app_version?.app?.excluded) return new Response('Not found', { status: 404 });
     // Dead archive.org copy — nothing to hand out (mirrors the manifest route).
     if ((ipa as any).available === false) {
       return new Response('Not found', { status: 404 });
