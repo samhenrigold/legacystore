@@ -39,7 +39,13 @@ function getSupabaseClient(runtimeEnv?: RuntimeEnv, options?: SupabaseClientOpti
       // client-side deadline a slow/stuck PostgREST request rides the platform
       // limit and holds the isolate. An abort turns a hang into a normal
       // error, so callers fall through to setDegraded() (503, no-store) instead.
-      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
+      // Ask for gzip explicitly: Supabase bills egress and PostgREST JSON
+      // compresses 8–20×. fetch() (workerd and undici) decodes the body transparently.
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        headers.set('Accept-Encoding', 'gzip');
+        return fetch(input, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
+      },
     },
   });
 }

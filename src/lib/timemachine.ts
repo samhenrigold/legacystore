@@ -2,7 +2,7 @@
 // the historical charts browser (/charts) and the app-page history
 // sections (chart trajectory, rating history, archived reviews).
 
-import { cacheGet, cacheSet, cached } from './cache';
+import { cacheGet, cacheSet, cached, edgeCacheGet, edgeCachePut } from './cache';
 import { iconSrc, appIconSrc } from './icons';
 
 export type ChartType = { id: number; name: string; slug: string };
@@ -63,6 +63,10 @@ function limitOf(sourceUrl: string): number {
 // on /charts derives from it, so it's cached as a unit.
 export async function getSnapshotIndex(supabase: any): Promise<SnapshotMeta[] | null> {
   const { data: index } = await cached<SnapshotMeta[]>('tm:snapshot_index', 10 * 60 * 1000, async () => {
+    // ~1.5MB over 8 pages; per-isolate caching alone refetched it ~3.6k×/day
+    // (~35% of Supabase egress, Dec 2026). New captures show within the hour.
+    const shared = await edgeCacheGet<SnapshotMeta[]>('tm:snapshot_index:v1');
+    if (shared?.length) return { data: shared, error: null };
     // PostgREST caps responses at max-rows (1000) regardless of .limit(), so
     // page through; the index is ~1.3k rows and growing.
     const CHUNK = 1000;
@@ -100,6 +104,7 @@ export async function getSnapshotIndex(supabase: any): Promise<SnapshotMeta[] | 
       // limit; used for "densest capture wins" dedupe and the sparse-capture filter.
       positions: s.position_count != null ? Number(s.position_count) : limitOf(s.source_url),
     }));
+    if (index.length) await edgeCachePut('tm:snapshot_index:v1', index, 3600);
     return { data: index, error: null };
   });
   return index;

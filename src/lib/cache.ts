@@ -40,6 +40,33 @@ export async function cached<T>(
   return { data, error };
 }
 
+// Colo-wide layer (Cache API): shared by every isolate in a data center, unlike
+// the map above, which dies with its isolate. No-op where `caches` doesn't exist
+// (astro dev on node). Keys are synthetic URLs that are never routed.
+const edgeUrl = (key: string) => `https://legacystore.app/__cache/${encodeURIComponent(key)}`;
+
+export async function edgeCacheGet<T>(key: string): Promise<T | undefined> {
+  try {
+    const hit = await (globalThis as any).caches?.default?.match(edgeUrl(key));
+    return hit ? ((await hit.json()) as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function edgeCachePut(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+  try {
+    await (globalThis as any).caches?.default?.put(
+      edgeUrl(key),
+      new Response(JSON.stringify(value), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${ttlSeconds}` },
+      })
+    );
+  } catch {
+    // Best-effort: a failed put just means the next isolate refetches.
+  }
+}
+
 export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
   // Re-insert at the newest position, then evict from the oldest end if over cap.
   store.delete(key);

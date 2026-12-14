@@ -13,3 +13,8 @@ Disallow: /most-archived?
 Disallow: /recent?
 Disallow: /categories/*?
 Sitemap: https://legacystore.app/sitemap.xml
+
+# SEO crawlers: no value to an archive, ~6k uncached page renders/day (Dec 2026).
+User-agent: SemrushBot
+User-agent: AhrefsBot
+Disallow: /
